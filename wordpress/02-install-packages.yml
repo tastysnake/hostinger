@@ -1,0 +1,55 @@
+- name: Install and configure webserver and related packages
+  hosts: alma-1-ansible
+  become: true
+  vars_files: group_vars/general.yml
+  tasks:
+    - name: Add GPG for REMI
+      ansible.builtin.rpm_key:
+        key: "https://rpms.remirepo.net/enterprise/{{ ansible_distribution_major_version }}/RPM-GPG-KEY-remi"
+        state: "present"
+
+    - name: Add repo from REMI # for PHP
+      ansible.builtin.dnf:
+        name:
+          - "https://rpms.remirepo.net/enterprise/remi-release-{{ ansible_distribution_major_version }}.rpm"
+        state: "present"
+
+    - name: Install server packages
+      ansible.builtin.dnf:
+        name:
+          - "nginx"
+          - "httpd"
+          - "mariadb-server"
+          - "{{ php_prefix }}-php-fpm"
+          - "{{ php_prefix }}-php"
+          - "{{ php_prefix }}-php-pecl-mysql" # required for WordPress DB
+          - "{{ php_prefix }}-php-pecl-zip"   # required for WP CLI download
+          - "python3-firewall"     # for firewall management
+          - "python3-cryptography" # for ssl certs
+          - "python3-PyMySQL"      # for mysql automation
+        state: "installed"
+
+    - name: Make PHP symlink
+      ansible.builtin.file:
+        src: "/usr/bin/{{ php_prefix }}"
+        state: link
+        path: "/usr/bin/php"
+
+      # maybe all this in the future could be a loop with
+      # a dict, with ports, usernames, and so on.
+
+    - name: Open ports
+      ansible.posix.firewalld:
+        permanent: true
+        service: "{{ item }}"
+        state: "enabled"
+      loop:
+        - "http"
+        - "https"
+
+    - name: Restart firewall
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        name: "firewalld"
+        enabled: true
+        state: "restarted"

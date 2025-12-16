@@ -1,0 +1,16 @@
+php_version: 8.4
+php_prefix: "php{{ php_version|replace('.', '') }}"
+ssl_certs:
+  cert: /etc/pki/tls/certs
+  keyloc: /etc/pki/tls/private
+
+webserver:
+  apacheconf: /etc/httpd/conf/httpd.conf  # apache conf file
+  apacheport: "1111"                      # apache port
+  apacheuser: apache                      # user
+  nginxconf: /etc/nginx                   # nginx folder
+  nginxuser: nginx                        # user
+  phpfpm: "/etc/opt/remi/{{ php_prefix }}/php-fpm.d/www.conf"
+  phpsock: "/var/opt/remi/{{ php_prefix }}/run/php-fpm/www.sock"
+  phpstatus: "/status{{ php_version|replace('.', '') }}"
+  webdir: "/websites"                     # root directory, omit /

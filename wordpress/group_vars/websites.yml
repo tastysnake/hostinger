@@ -1,0 +1,14 @@
+- websites:
+    - name: testwebsite.com
+      title: My test website
+      dbuser: testuser
+      dbname: testdb
+      dbpass: tequiero8
+    - name: anothertestwebsite.com
+      title: Another test website
+      dbuser: anotheruser
+      dbname: anotherdb
+      dbpass: tequiero8
+- mysql:
+    user: root
+    password: tequiero8

@@ -1,0 +1,23 @@
+- name: Set up key-based authentication
+  hosts: all
+  vars_files:
+    - "group_vars/login.yml"
+  tasks:
+    - name: Create .ssh folder
+      ansible.builtin.file:
+        path: ".ssh/"
+        state: "directory"
+        mode: 0700
+        owner: "{{ ssh_user }}"
+        group: "{{ ssh_user }}"
+
+    - name: Copy pubkey info to authorized_keys
+      ansible.builtin.lineinfile:
+        line: "{{ lookup('ansible.builtin.file', 'files/sshkey.pub') }}"
+        path: ".ssh/authorized_keys"
+        insertafter: "EOF"
+        mode: 0600
+        state: "present"
+        create: true
+        owner: "{{ ssh_user }}"
+        group: "{{ ssh_user }}"

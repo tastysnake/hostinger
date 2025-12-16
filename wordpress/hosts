@@ -1,0 +1,4 @@
+ungrouped:
+    hosts:
+      alma-1-ansible:
+        ansible_host: 192.168.100.91

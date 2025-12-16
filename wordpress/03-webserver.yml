@@ -1,0 +1,73 @@
+- name: Configure Apache and nginx
+  hosts: alma-1-ansible
+  vars_files:
+    - "group_vars/websites.yml"
+  become: true
+  tasks:
+    - name: Create webmaster group
+      ansible.builtin.group:
+        name: webmaster
+        system: true
+        state: present
+
+    - name: Create users
+      ansible.builtin.user:
+        name: "{{ item }}"
+        password: "!"
+        system: true
+        state: present
+        shell: "/sbin/nologin"
+        groups: webmaster
+        append: true
+      loop: [ "apache", "nginx" ]
+
+    - name: Add my user to webmaster
+      ansible.builtin.user:
+        name: fabi
+        groups: webmaster
+        append: true
+
+    - name: Create website folders root
+      ansible.builtin.file:
+        path: "/websites/"
+        state: "directory"
+
+    - name: Create website folders
+      ansible.builtin.file:
+        path: "/websites/{{ item['name'] }}/"
+        state: "directory"
+        owner: fabi
+        group: webmaster
+        mode: '2770'        # setgid so webmaster owns files
+      loop: "{{ websites }}"
+
+    - name: Add default ACLs
+      ansible.posix.acl:
+        entity: webmaster
+        etype: group
+        default: true
+        permissions: "rwx"
+        path: "/websites/{{ item['name'] }}"
+        state: present
+      loop: "{{ websites }}"
+
+    # no need to say owner, it's going to be root
+    - name: Create website symlinks
+      ansible.builtin.file:
+        path: "/var/www/html/{{ item['name'] }}"
+        state: "link"
+        src: "/websites/{{ item['name'] }}"
+      loop: "{{ websites }}"
+
+    - name: Set up hosts entries
+      ansible.builtin.lineinfile:
+        backup: true
+        path: "/etc/hosts"
+        # matches only if the website is not present
+        # otherwise it'd add the lines indefinitely on rerun
+        regexp: '^(127\.0\.0\.1(.(?!{{ item["name"] }}))+)$'
+        backrefs: true
+        line: '\1 {{ item["name"] }} www.{{ item["name"] }}'
+        state: "present"
+      loop: "{{ websites }}"
+

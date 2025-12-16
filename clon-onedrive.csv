@@ -1,0 +1,6 @@
+# comments begin with #
+# if soft links should be followed start line with ^
+# if root path should be added end line with ^
+Files/Brain^,Brain
+#Music^,Music
+^conf^,Linux

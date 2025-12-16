@@ -1,0 +1,114 @@
+- name: Configuration files and SSL certs
+  hosts: alma-1-ansible
+  vars_files:
+    - "group_vars/general.yml"
+    - "group_vars/websites.yml"
+  become: true
+  tasks: 
+    - name: Backup httpd.conf
+      ansible.builtin.copy:
+        src: "{{ webserver['apacheconf'] }}"
+        dest: "{{ webserver['apacheconf'] }}.orig"
+        remote_src: true
+        mode: "preserve"
+
+    - name: Copy new httpd.conf
+      ansible.builtin.template:
+        src: "templates/httpd.conf.j2"
+        dest: "{{ webserver['apacheconf'] }}"
+        
+    - name: Backup PHP pool
+      ansible.builtin.copy:
+        src: "{{ webserver['phpfpm'] }}"
+        dest: "{{ webserver['phpfpm'] }}.orig"
+        remote_src: true
+        mode: "preserve"
+
+    - name: Copy new PHP pool conf file
+      ansible.builtin.template:
+        src: "templates/php-fpm.pool.conf.j2"
+        dest: "{{ webserver['phpfpm'] }}"
+        force: true
+
+    - name: Backup nginx files
+      ansible.builtin.copy:
+        src: "{{ webserver['nginxconf'] }}/{{ item }}"
+        dest: "{{ webserver['nginxconf'] }}/{{ item }}.orig"
+        remote_src: true
+        mode: preserve
+      loop: [ "nginx.conf" ] # can add proxy_params and php-fpm.conf too
+        
+    - name: Stop
+      meta: end_play
+
+    - name: Create server key
+      community.crypto.openssl_privatekey:
+        path: "{{ keyloc }}/server.key"
+        type: "Ed25519"
+
+    - name: Create CA key
+      community.crypto.openssl_privatekey:
+        path: "{{ keyloc }}/myca.key"
+        type: "Ed25519"
+
+    - name: Create CSR for CA certificate
+      community.crypto.openssl_csr_pipe:
+        privatekey_path: "{{ keyloc }}/myca.key"
+        common_name: Fabi LTD
+        country_name: AR
+        email_address: fabi@myca.crt
+        state_or_province_name: Santa Fe
+        
+        use_common_name_for_san: false  # since we do not specify SANs, don't use CN as a SAN
+        basic_constraints:
+          - 'CA:TRUE'
+        basic_constraints_critical: true
+        key_usage:
+          - keyCertSign
+        key_usage_critical: true
+      register: mycsr
+
+    - name: Create self-signed CA certificate
+      community.crypto.x509_certificate:
+        path: "{{ certloc }}/myca.crt"
+        csr_content: "{{ mycsr['csr'] }}"
+        privatekey_path: "{{ keyloc }}/myca.key"
+        provider: selfsigned
+
+    - name: Create CSR for website
+      community.crypto.openssl_csr:
+        privatekey_path: "{{ keyloc }}/server.key"
+        country_name: AR
+        email_address: "fabi@{{ item }}"
+        state_or_province_name: Santa Fe
+        subject_alt_name:
+          - "DNS:{{ item }}"
+          - "DNS:www.{{ item }}"
+        use_common_name_for_san: true
+        path: "{{ certloc }}/{{ item }}.csr"
+      loop: "{{ websites }}"
+
+    - name: Create website certificate
+      community.crypto.x509_certificate:
+        path: "{{ certloc }}/{{ item }}.crt"
+        ownca_path: "{{ certloc }}/myca.crt"
+        csr_path: "{{ certloc }}/{{ item }}.csr"
+        provider: ownca
+        ownca_privatekey_path: "{{ keyloc }}/myca.key"
+        ownca_not_after: +365d
+      loop: "{{ websites }}"
+
+    - name: Copy CA cert
+      # to make sure that assemble sort it at the end
+      ansible.builtin.copy:
+        src: "{{ certloc }}/myca.crt"
+        dest: "{{ certloc }}/z.crt"
+        remote_src: true
+
+    - name: Concatenate cert with CA
+      ansible.builtin.assemble:
+        dest: "{{ certloc }}/{{ item }}-combined.crt"
+        src: "{{ certloc }}"
+        regexp: "^({{ item }}.crt|z.crt)$"
+      loop: "{{ websites }}"
+        
